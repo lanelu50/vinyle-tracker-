@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Vinyl Tracker</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: system-ui, sans-serif; background: #f8f7f4; color: #1a1a1a; min-height: 100vh; }
+    .wrap { max-width: 680px; margin: 0 auto; padding: 2rem 1rem; }
+    h1 { font-size: 22px; font-weight: 600; margin-bottom: 4px; }
+    .sub { font-size: 14px; color: #666; margin-bottom: 2rem; }
+    .card { background: #fff; border: 1px solid #e5e5e5; border-radius: 12px; padding: 1.25rem; margin-bottom: 1rem; }
+    label { font-size: 13px; color: #555; display: block; margin-bottom: 5px; }
+    input { width: 100%; padding: 9px 12px; border: 1px solid #ddd; border-radius: 8px; font-size: 14px; margin-bottom: 12px; outline: none; }
+    input:focus { border-color: #888; }
+    .btn { padding: 10px 20px; border-radius: 8px; font-size: 14px; font-weight: 500; cursor: pointer; border: none; }
+    .btn-primary { background: #1a1a1a; color: #fff; width: 100%; }
+    .btn-primary:hover { background: #333; }
+    .btn-del { background: none; border: 1px solid #ddd; color: #888; font-size: 12px; padding: 4px 10px; border-radius: 6px; cursor: pointer; }
+    .btn-del:hover { background: #fff0f0; color: #c00; border-color: #fcc; }
+    .vinyl-item { display: flex; align-items: flex-start; gap: 12px; padding: 12px; background: #fafafa; border-radius: 8px; margin-bottom: 8px; }
+    .vinyl-info { flex: 1; }
+    .vinyl-name { font-size: 15px; font-weight: 500; }
+    .vinyl-meta { font-size: 12px; color: #888; margin-top: 3px; }
+    .badge { display: inline-block; font-size: 11px; padding: 2px 8px; border-radius: 99px; font-weight: 500; margin-left: 8px; vertical-align: middle; }
+    .badge-found { background: #e6f9f0; color: #0a7a45; }
+    .badge-active { background: #fff7e0; color: #a06000; }
+    .status-bar { background: #fff; border: 1px solid #e5e5e5; border-radius: 10px; padding: 10px 16px; margin-bottom: 1.5rem; display: flex; align-items: center; gap: 16px; font-size: 13px; color: #555; }
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: #22c55e; flex-shrink: 0; }
+    .empty { font-size: 13px; color: #aaa; text-align: center; padding: 2rem; }
+    .section-title { font-size: 14px; font-weight: 600; margin-bottom: 12px; color: #333; }
+    .summary { font-size: 12px; color: #666; margin-top: 4px; font-style: italic; }
+  </style>
+</head>
+<body>
+<div class="wrap">
+  <h1>🎶 Vinyl Tracker</h1>
+  <p class="sub">Surveillance automatique des repressages de vinyles</p>
+
+  <div class="status-bar" id="status-bar">
+    <span class="dot"></span>
+    <span id="status-text">Chargement…</span>
+  </div>
+
+  <div class="card">
+    <div class="section-title">Ajouter un vinyle à surveiller</div>
+    <label>Nom du vinyle</label>
+    <input type="text" id="vinyl-name" placeholder="ex: Daft Punk — Random Access Memories" />
+    <label>Email de notification (optionnel)</label>
+    <input type="email" id="vinyl-email" placeholder="toi@email.com" />
+    <button class="btn btn-primary" onclick="addVinyl()">Ajouter à la surveillance</button>
+  </div>
+
+  <div class="card" id="list-card">
+    <div class="section-title">Vinyles surveillés</div>
+    <div id="vinyl-list"><div class="empty">Aucun vinyle pour l'instant.</div></div>
+  </div>
+</div>
+
+<script>
+async function loadStatus() {
+  const r = await fetch('/api/status');
+  const s = await r.json();
+  document.getElementById('status-text').textContent =
+    `${s.active} vinyle(s) en cours · ${s.found} trouvé(s) · Vérification toutes les ${s.checkIntervalHours}h`;
+}
+
+async function loadVinyls() {
+  const r = await fetch('/api/vinyls');
+  const vinyls = await r.json();
+  const list = document.getElementById('vinyl-list');
+  if (!vinyls.length) { list.innerHTML = '<div class="empty">Aucun vinyle pour l\'instant.</div>'; return; }
+  list.innerHTML = vinyls.map(v => `
+    <div class="vinyl-item">
+      <div class="vinyl-info">
+        <div class="vinyl-name">
+          ${v.name}
+          ${v.found
+            ? `<span class="badge badge-found">Trouvé !</span>`
+            : `<span class="badge badge-active">En surveillance</span>`}
+        </div>
+        <div class="vinyl-meta">
+          Ajouté le ${new Date(v.added).toLocaleDateString('fr-FR')}
+          ${v.lastCheck ? ' · Vérifié le ' + new Date(v.lastCheck).toLocaleString('fr-FR') : ''}
+          ${v.releaseDate ? ' · Sortie : ' + v.releaseDate : ''}
+          ${v.email ? ' · ' + v.email : ''}
+        </div>
+        ${v.lastSummary ? `<div class="summary">${v.lastSummary}</div>` : ''}
+        ${v.source ? `<div class="summary"><a href="${v.source}" target="_blank">Voir la source →</a></div>` : ''}
+      </div>
+      <button class="btn-del" onclick="deleteVinyl(${v.id})">Retirer</button>
+    </div>`).join('');
+}
+
+async function addVinyl() {
+  const name = document.getElementById('vinyl-name').value.trim();
+  const email = document.getElementById('vinyl-email').value.trim();
+  if (!name) return alert('Indique le nom du vinyle.');
+  await fetch('/api/vinyls', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name, email })
+  });
+  document.getElementById('vinyl-name').value = '';
+  document.getElementById('vinyl-email').value = '';
+  loadVinyls(); loadStatus();
+}
+
+async function deleteVinyl(id) {
+  await fetch('/api/vinyls/' + id, { method: 'DELETE' });
+  loadVinyls(); loadStatus();
+}
+
+loadStatus(); loadVinyls();
+setInterval(() => { loadStatus(); loadVinyls(); }, 30000);
+</script>
+</body>
+</html>

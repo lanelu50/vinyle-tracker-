@@ -1,0 +1,14 @@
+{
+  "name": "vinyl-tracker",
+  "version": "1.0.0",
+  "description": "Surveillance automatique des repressages de vinyles",
+  "main": "index.js",
+  "scripts": {
+    "start": "node index.js"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^0.39.0",
+    "express": "^4.18.2",
+    "nodemailer": "^6.9.9"
+  }
+}
